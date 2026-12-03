@@ -101,10 +101,14 @@ async function callSlipModel(base64: string, mimeType: string, useSchema: boolea
     day: "2-digit",
   }).format(new Date())
 
+  const envModel = process.env.SLIP_MODEL
+  const model = !envModel || envModel === "google/gemini-2.5-flash" ? "google/gemini-3.8-flash" : envModel
+
   const body: Record<string, unknown> = {
-    model: process.env.SLIP_MODEL || "google/gemini-2.5-flash",
+    model,
     temperature: 0,   // OCR must not be sampled — same slip, same answer
-    max_tokens: 1000,
+    max_tokens: 4096,
+    reasoning: { effort: "low" },
     messages: [{
       role: "user",
       content: [
