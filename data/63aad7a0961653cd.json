@@ -4382,6 +4382,15 @@
       "label": "ktc",
       "amount": 14865.88,
       "note": ""
+    },
+    {
+      "id": "ff6f4063-a04b-4eed-969f-18f7f21ee5a6",
+      "date": "2026-12-03",
+      "type": "expense",
+      "category": "credit_card",
+      "label": "KBank",
+      "amount": 4350,
+      "note": ""
     }
   ],
   "budgets": {
