@@ -4373,6 +4373,15 @@
       "label": "สอ. กฟผ.2",
       "amount": 2800,
       "note": ""
+    },
+    {
+      "id": "481371b3-2640-46ef-a314-435477f6cbe4",
+      "date": "2026-12-03",
+      "type": "expense",
+      "category": "credit_card",
+      "label": "ktc",
+      "amount": 14865.88,
+      "note": ""
     }
   ],
   "budgets": {
