@@ -4391,6 +4391,15 @@
       "label": "KBank",
       "amount": 4350,
       "note": ""
+    },
+    {
+      "id": "c57dfc3b-1083-4cd7-815a-805a6cd81a88",
+      "date": "2026-12-03",
+      "type": "expense",
+      "category": "fixed",
+      "label": "AIS",
+      "amount": 1068.93,
+      "note": ""
     }
   ],
   "budgets": {
