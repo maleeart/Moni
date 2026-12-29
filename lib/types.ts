@@ -19,6 +19,7 @@ export interface Transaction {
   label: string
   amount: number
   note?: string
+  slipId?: string
 }
 
 export interface MonthBudget {

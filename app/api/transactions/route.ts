@@ -31,6 +31,7 @@ export async function POST(req: NextRequest) {
     id: randomUUID(),
     date: b.date, type: b.type, category: b.category,
     label: b.label, amount: Number(b.amount), note: b.note || "",
+    ...(b.slipId ? { slipId: String(b.slipId) } : {}),
   }))
 
   await updateUserData(session.email, (data) => {
@@ -45,6 +46,23 @@ export async function PATCH(req: NextRequest) {
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
 
   const b = await req.json()
+  if (Array.isArray(b.ids)) {
+    if (b.ids.length === 0 || typeof b.date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(b.date)) {
+      return NextResponse.json({ error: "invalid batch patch" }, { status: 400 })
+    }
+    const idSet = new Set<string>(b.ids.map(String))
+    let updated = 0
+    await updateUserData(session.email, (data) => {
+      for (const tx of data.transactions) {
+        if (idSet.has(tx.id)) {
+          tx.date = b.date
+          updated += 1
+        }
+      }
+    })
+    return NextResponse.json({ ok: true, updated })
+  }
+
   if (!b.id) return NextResponse.json({ error: "no id" }, { status: 400 })
 
   let tx: Transaction | undefined
@@ -76,6 +94,16 @@ export async function DELETE(req: NextRequest) {
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
 
   const { searchParams } = new URL(req.url)
+  const idsParam = searchParams.get("ids")
+  if (idsParam !== null) {
+    const ids = idsParam.split(",").map(s => s.trim()).filter(Boolean)
+    const idSet = new Set(ids)
+    await updateUserData(session.email, (data) => {
+      data.transactions = data.transactions.filter((t) => !idSet.has(t.id))
+    })
+    return NextResponse.json({ ok: true, deleted: ids.length })
+  }
+
   const id = searchParams.get("id")
 
   await updateUserData(session.email, (data) => {

@@ -2,6 +2,7 @@
 import { useEffect, useState, useCallback, useRef } from "react"
 import Image from "next/image"
 import { Transaction, CATEGORY_META, getCategoryMeta, MonthBudget, Category, Goal, RecurringBill } from "@/lib/types"
+import { groupTransactionsWithSlips, SlipGroup, clampDateToMonth } from "@/lib/slip-group"
 import AddTxModal from "@/components/AddTxModal"
 import ImportSlipModal from "@/components/ImportSlipModal"
 
@@ -84,6 +85,12 @@ export default function Dashboard() {
   const [showMonthPicker, setShowMonthPicker] = useState(false)
   const [pickerYear, setPickerYear] = useState(new Date().getFullYear())
   const [pushEnabled, setPushEnabled] = useState(false)
+  const [listFilter, setListFilter] = useState<"all" | "slip" | "manual" | "income">("all")
+  const [expandedSlips, setExpandedSlips] = useState<Record<string, boolean>>({})
+  const [movingSlip, setMovingSlip] = useState<SlipGroup | null>(null)
+  const [movePickerYear, setMovePickerYear] = useState(new Date().getFullYear())
+  const [moveBusy, setMoveBusy] = useState(false)
+  const [slipActionMsg, setSlipActionMsg] = useState<{ text: string; targetMonth?: string } | null>(null)
 
   async function subscribePush() {
     if (!("serviceWorker" in navigator) || !("PushManager" in window)) return alert("เบราว์เซอร์นี้ไม่รองรับ Push")
@@ -183,6 +190,48 @@ export default function Dashboard() {
     clearTimeout(pendingDelete.timer)
     setTxs(prev => [pendingDelete.tx, ...prev].sort((a, b) => b.date.localeCompare(a.date)))
     setPendingDelete(null)
+  }
+
+  function toggleSlipExpand(key: string) {
+    setExpandedSlips(prev => ({ ...prev, [key]: !prev[key] }))
+  }
+
+  async function moveSlipToMonth(slip: SlipGroup, targetMonthKey: string) {
+    if (targetMonthKey === slip.date.slice(0, 7)) {
+      setMovingSlip(null)
+      return
+    }
+    const [ty, tm] = targetMonthKey.split("-").map(Number)
+    const day = parseInt(slip.date.split("-")[2] || "1", 10)
+    const targetDate = clampDateToMonth(ty, tm - 1, day)
+    setMoveBusy(true)
+    try {
+      const r = await fetch("/api/transactions", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids: slip.items.map(i => i.id), date: targetDate }),
+      })
+      if (r.ok) {
+        setMovingSlip(null)
+        await loadData()
+        const label = `${MONTHS_TH[tm - 1]} ${ty + 543}`
+        setSlipActionMsg({ text: `ย้ายสลิป ${slip.items.length} รายการไปเดือน ${label} แล้ว`, targetMonth: targetMonthKey })
+        setTimeout(() => setSlipActionMsg(prev => (prev?.targetMonth === targetMonthKey ? null : prev)), 5000)
+      }
+    } finally {
+      setMoveBusy(false)
+    }
+  }
+
+  async function deleteSlipGroup(slip: SlipGroup) {
+    if (!window.confirm(`ลบรายการทั้งหมด ${slip.items.length} รายการในสลิปนี้ใช่ไหม?`)) return
+    const idSet = new Set(slip.items.map(i => i.id))
+    if (pendingDelete && idSet.has(pendingDelete.tx.id)) {
+      clearTimeout(pendingDelete.timer)
+      setPendingDelete(null)
+    }
+    setTxs(prev => prev.filter(t => !idSet.has(t.id)))
+    await fetch(`/api/transactions?ids=${slip.items.map(i => i.id).join(",")}`, { method: "DELETE" })
   }
 
   async function saveBudget() {
@@ -294,6 +343,13 @@ export default function Dashboard() {
     }
   }
 
+  const { slipGroups, regularTxs } = groupTransactionsWithSlips(txs)
+  const slipDeductions = txs.filter(t => t.type === "expense" && t.category === "slip_deduction").reduce((s, t) => s + t.amount, 0)
+  const hasSlipData = slipGroups.length > 0 || slipDeductions > 0
+  const netIncomeAfterSlip = totalIncome - slipDeductions
+  const outsideExpense = totalExpense - slipDeductions
+  const livingExpense = outsideExpense - totalSavings
+
   const grouped: Record<string, Transaction[]> = {}
   txs.forEach(t => { if (!grouped[t.date]) grouped[t.date] = []; grouped[t.date].push(t) })
 
@@ -387,17 +443,47 @@ export default function Dashboard() {
               <p className="text-xs mt-0.5 mb-3" style={{ color: balance >= 0 ? C.green : C.red }}>
                 {balance >= 0 ? "▲ เหลือใช้" : "▼ เกินงบ"}
               </p>
-              <div className="flex w-full rounded-2xl overflow-hidden" style={{ background: C.bg }}>
-                <div className="flex-1 flex flex-col items-center py-3">
-                  <p className="text-xs mb-1" style={{ color: C.sub }}>รายรับ</p>
-                  <p className="text-sm font-bold" style={{ color: C.green }}>+฿{fmt(totalIncome)}</p>
+              {hasSlipData ? (
+                <div className="flex w-full rounded-2xl overflow-hidden" style={{ background: C.bg }}>
+                  <div className="flex-1 flex flex-col items-center py-3 px-2">
+                    <p className="text-xs mb-0.5" style={{ color: C.sub }}>รับสุทธิสลิป</p>
+                    <p className="text-sm font-bold" style={{ color: netIncomeAfterSlip >= 0 ? C.green : C.red }}>
+                      {netIncomeAfterSlip >= 0 ? "+" : "−"}฿{fmt(Math.abs(netIncomeAfterSlip))}
+                    </p>
+                    <p className="text-[10px] mt-0.5 text-center" style={{ color: C.sub }}>
+                      ได้ ฿{fmt(totalIncome)} − หัก ฿{fmt(slipDeductions)}
+                    </p>
+                  </div>
+                  <div className="w-px" style={{ background: C.border }} />
+                  <div className="flex-1 flex flex-col items-center py-3 px-2">
+                    <p className="text-xs mb-0.5" style={{ color: C.sub }}>ใช้จ่ายนอกสลิป</p>
+                    <p className="text-sm font-bold" style={{ color: C.red }}>-฿{fmt(outsideExpense)}</p>
+                    <p className="text-[10px] mt-0.5 text-center" style={{ color: C.sub }}>
+                      {totalSavings > 0 ? `ใช้ ฿${fmt(livingExpense)} · ออม ฿${fmt(totalSavings)}` : "รวมรายการนอกสลิป"}
+                    </p>
+                  </div>
                 </div>
-                <div className="w-px" style={{ background: C.border }} />
-                <div className="flex-1 flex flex-col items-center py-3">
-                  <p className="text-xs mb-1" style={{ color: C.sub }}>รายจ่าย</p>
-                  <p className="text-sm font-bold" style={{ color: C.red }}>-฿{fmt(totalExpense)}</p>
+              ) : (
+                <div className="flex w-full rounded-2xl overflow-hidden" style={{ background: C.bg }}>
+                  <div className="flex-1 flex flex-col items-center py-3">
+                    <p className="text-xs mb-1" style={{ color: C.sub }}>รายรับ</p>
+                    <p className="text-sm font-bold" style={{ color: C.green }}>+฿{fmt(totalIncome)}</p>
+                  </div>
+                  <div className="w-px" style={{ background: C.border }} />
+                  <div className="flex-1 flex flex-col items-center py-3">
+                    <p className="text-xs mb-1" style={{ color: C.sub }}>รายจ่าย</p>
+                    <p className="text-sm font-bold" style={{ color: C.red }}>-฿{fmt(totalExpense)}</p>
+                  </div>
                 </div>
-              </div>
+              )}
+              {slipGroups.length >= 2 && (
+                <button onClick={() => { setListFilter("slip"); setTab("list") }}
+                  className="w-full mt-3 rounded-xl px-3 py-2 text-xs font-medium text-left flex items-center justify-between"
+                  style={{ background: "#FEF3C7", border: "1px solid #F59E0B", color: "#92400E" }}>
+                  <span>📄 เดือนนี้มีสลิป {slipGroups.length} ใบ — แตะเพื่อแยกดูหรือย้ายเดือน</span>
+                  <span>→</span>
+                </button>
+              )}
             </div>
           </div>
 
@@ -499,31 +585,75 @@ export default function Dashboard() {
           )}
 
           {/* Recent */}
-          {txs.length > 0 && (
-            <div className="rounded-2xl p-4 shadow-sm" style={cardStyle}>
-              <div className="flex justify-between items-center mb-3">
-                <p className="text-sm font-semibold" style={{ color: C.text }}>รายการล่าสุด</p>
-                <button onClick={() => setTab("list")} className="text-xs" style={{ color: C.accent }}>ดูทั้งหมด →</button>
-              </div>
-              <div className="space-y-2">
-                {txs.slice(0, 4).map(tx => {
-                  const meta = getCategoryMeta(tx.category)
-                  return (
-                    <div key={tx.id} className="flex items-center gap-3">
-                      <span className="text-lg">{meta.emoji}</span>
-                      <div className="flex-1 min-w-0">
-                        <p className="text-sm font-medium truncate" style={{ color: C.text }}>{tx.label}</p>
-                        <p className="text-xs" style={{ color: C.sub }}>{tx.date}</p>
+          {txs.length > 0 && (() => {
+            type RecentEntry =
+              | { kind: "slip"; date: string; group: SlipGroup }
+              | { kind: "tx"; date: string; tx: Transaction }
+            const merged: RecentEntry[] = [
+              ...slipGroups.map(g => ({ kind: "slip" as const, date: g.date, group: g })),
+              ...regularTxs.map(t => ({ kind: "tx" as const, date: t.date, tx: t })),
+            ].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5)
+
+            return (
+              <div className="rounded-2xl p-4 shadow-sm" style={cardStyle}>
+                <div className="flex justify-between items-center mb-3">
+                  <p className="text-sm font-semibold" style={{ color: C.text }}>รายการล่าสุด</p>
+                  <button onClick={() => setTab("list")} className="text-xs" style={{ color: C.accent }}>ดูทั้งหมด →</button>
+                </div>
+                <div className="space-y-2">
+                  {merged.map(entry => {
+                    if (entry.kind === "slip") {
+                      const g = entry.group
+                      const expKey = `home:${g.id}`
+                      const isOpen = !!expandedSlips[expKey]
+                      return (
+                        <div key={g.id} className="rounded-xl p-2 -mx-2" style={{ background: C.bg }}>
+                          <button onClick={() => toggleSlipExpand(expKey)} className="w-full flex items-center gap-3 text-left">
+                            <span className="text-lg">📄</span>
+                            <div className="flex-1 min-w-0">
+                              <p className="text-sm font-medium truncate" style={{ color: C.text }}>
+                                สลิปเงินเดือน ({g.items.length} รายการ)
+                              </p>
+                              <p className="text-xs" style={{ color: C.sub }}>{g.date} · {isOpen ? "ซ่อน ▴" : "กางดู ▾"}</p>
+                            </div>
+                            <span className="text-sm font-semibold" style={{ color: g.netTotal >= 0 ? C.green : C.red }}>
+                              {g.netTotal >= 0 ? "+" : "−"}฿{fmt(Math.abs(g.netTotal))}
+                            </span>
+                          </button>
+                          {isOpen && (
+                            <div className="mt-2 pt-2 border-t space-y-1.5 pl-7" style={{ borderColor: C.border }}>
+                              {g.items.map(item => (
+                                <div key={item.id} className="flex justify-between text-xs">
+                                  <span className="truncate pr-2" style={{ color: C.sub }}>{item.label}</span>
+                                  <span className="font-medium shrink-0" style={{ color: item.type === "income" ? C.green : C.red }}>
+                                    {item.type === "income" ? "+" : "−"}฿{fmt(item.amount)}
+                                  </span>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      )
+                    }
+                    const tx = entry.tx
+                    const meta = getCategoryMeta(tx.category)
+                    return (
+                      <div key={tx.id} className="flex items-center gap-3">
+                        <span className="text-lg">{meta.emoji}</span>
+                        <div className="flex-1 min-w-0">
+                          <p className="text-sm font-medium truncate" style={{ color: C.text }}>{tx.label}</p>
+                          <p className="text-xs" style={{ color: C.sub }}>{tx.date}</p>
+                        </div>
+                        <span className="text-sm font-semibold" style={{ color: tx.type === "income" ? C.green : C.red }}>
+                          {tx.type === "income" ? "+" : "−"}฿{fmt(tx.amount)}
+                        </span>
                       </div>
-                      <span className="text-sm font-semibold" style={{ color: tx.type === "income" ? C.green : C.red }}>
-                        {tx.type === "income" ? "+" : "−"}฿{fmt(tx.amount)}
-                      </span>
-                    </div>
-                  )
-                })}
+                    )
+                  })}
+                </div>
               </div>
-            </div>
-          )}
+            )
+          })()}
 
           {txs.length === 0 && !loading && (
             <div className="text-center py-12" style={{ color: C.sub }}>
@@ -535,41 +665,175 @@ export default function Dashboard() {
       )}
 
       {/* ── LIST TAB ── */}
-      {tab === "list" && (
-        <div className="px-4 mt-2">
-          {loading ? <div className="text-center py-12 text-sm" style={{ color: C.sub }}>กำลังโหลด...</div>
-          : txs.length === 0 ? <div className="text-center py-12" style={{ color: C.sub }}>ไม่มีรายการ</div>
-          : Object.entries(grouped).map(([date, items]) => (
-            <div key={date} className="mb-4">
-              <p className="text-xs mb-2 font-medium px-1" style={{ color: C.sub }}>
-                {new Date(date + "T12:00:00").toLocaleDateString("th-TH", { weekday: "short", day: "numeric", month: "short" })}
-              </p>
-              <div className="space-y-2">
-                {items.map(tx => {
-                  const meta = getCategoryMeta(tx.category)
-                  return (
-                    <div key={tx.id} className="flex items-center gap-3 rounded-2xl px-4 py-3 shadow-sm" style={cardStyle}>
-                      <button onClick={() => setEditTx(tx)} className="flex items-center gap-3 flex-1 min-w-0 text-left">
-                        <span className="text-xl">{meta.emoji}</span>
-                        <div className="flex-1 min-w-0">
-                          <p className="text-sm font-medium truncate" style={{ color: C.text }}>{tx.label}</p>
-                          <p className="text-xs" style={{ color: C.sub }}>{meta.label} · แตะเพื่อแก้ไข</p>
-                        </div>
-                        <span className="font-semibold text-sm" style={{ color: tx.type === "income" ? C.green : C.red }}>
-                          {tx.type === "income" ? "+" : "−"}฿{fmt(tx.amount)}
-                        </span>
-                      </button>
-                      <button onClick={() => deleteTx(tx)}
-                        aria-label="ลบรายการ"
-                        className="text-xl ml-1" style={{ color: C.border }}>×</button>
-                    </div>
-                  )
-                })}
-              </div>
+      {tab === "list" && (() => {
+        const manualExpenses = regularTxs.filter(t => t.type === "expense")
+        const allIncomes = txs.filter(t => t.type === "income")
+        const showSlips = listFilter === "all" || listFilter === "slip"
+        const listTxs =
+          listFilter === "all" ? regularTxs :
+          listFilter === "manual" ? manualExpenses :
+          listFilter === "income" ? allIncomes : []
+
+        const listGrouped: Record<string, Transaction[]> = {}
+        listTxs.forEach(t => { if (!listGrouped[t.date]) listGrouped[t.date] = []; listGrouped[t.date].push(t) })
+
+        return (
+          <div className="px-4 mt-2">
+            {/* Filter Chips */}
+            <div className="flex gap-2 overflow-x-auto pb-2 mb-3 no-scrollbar">
+              {([
+                { id: "all", label: `ทั้งหมด (${txs.length})` },
+                { id: "slip", label: `📄 สลิป (${slipGroups.length})` },
+                { id: "manual", label: `💸 ใช้จ่ายเอง (${manualExpenses.length})` },
+                { id: "income", label: `💰 รายรับ (${allIncomes.length})` },
+              ] as const).map(f => {
+                const active = listFilter === f.id
+                return (
+                  <button key={f.id} onClick={() => setListFilter(f.id)}
+                    className="px-3 py-1.5 rounded-full text-xs font-medium shrink-0 transition-colors"
+                    style={{
+                      background: active ? C.accent : C.card,
+                      color: active ? "#fff" : C.sub,
+                      border: `1px solid ${active ? C.accent : C.border}`,
+                    }}>
+                    {f.label}
+                  </button>
+                )
+              })}
             </div>
-          ))}
-        </div>
-      )}
+
+            {slipActionMsg && (
+              <div className="mb-3 rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs"
+                style={{ background: "#D1FAE5", border: "1px solid #059669", color: "#065F46" }}>
+                <span>✓ {slipActionMsg.text}</span>
+                {slipActionMsg.targetMonth && (
+                  <button onClick={() => { setMonth(slipActionMsg.targetMonth!); setSlipActionMsg(null) }}
+                    className="font-semibold px-2.5 py-1 rounded-full shrink-0"
+                    style={{ background: "#059669", color: "#fff" }}>
+                    ไปดูเดือนนั้น →
+                  </button>
+                )}
+              </div>
+            )}
+
+            {loading ? <div className="text-center py-12 text-sm" style={{ color: C.sub }}>กำลังโหลด...</div>
+            : (txs.length === 0 || (listFilter === "slip" && slipGroups.length === 0) || (listFilter !== "all" && listFilter !== "slip" && listTxs.length === 0)) ? (
+              <div className="text-center py-12" style={{ color: C.sub }}>ไม่มีรายการ</div>
+            ) : (
+              <>
+                {/* Collapsible Slip Cards */}
+                {showSlips && slipGroups.length > 0 && (
+                  <div className="space-y-3 mb-4">
+                    {slipGroups.map((slip, idx) => {
+                      const isOpen = !!expandedSlips[slip.id]
+                      const dateShort = new Date(slip.date + "T12:00:00").toLocaleDateString("th-TH", { day: "numeric", month: "short" })
+                      const slipTitle = slipGroups.length > 1 ? `สลิปเงินเดือน #${idx + 1}` : "สลิปเงินเดือน"
+                      return (
+                        <div key={slip.id} className="rounded-2xl shadow-sm overflow-hidden" style={cardStyle}>
+                          <button onClick={() => toggleSlipExpand(slip.id)} className="w-full p-4 flex items-center gap-3 text-left">
+                            <span className="text-xl">📄</span>
+                            <div className="flex-1 min-w-0">
+                              <div className="flex items-center gap-2">
+                                <p className="text-sm font-semibold truncate" style={{ color: C.text }}>{slipTitle}</p>
+                                <span className="text-[11px] px-2 py-0.5 rounded-full shrink-0"
+                                  style={{ background: C.accentLight, color: C.accent }}>{dateShort}</span>
+                              </div>
+                              <p className="text-xs mt-0.5" style={{ color: C.sub }}>
+                                เงินได้ {slip.incomeCount} · หัก {slip.expenseCount} รายการ
+                              </p>
+                            </div>
+                            <div className="text-right shrink-0">
+                              <p className="text-sm font-bold" style={{ color: slip.netTotal >= 0 ? C.green : C.red }}>
+                                {slip.netTotal >= 0 ? "+" : "−"}฿{fmt(Math.abs(slip.netTotal))}
+                              </p>
+                              <p className="text-[11px]" style={{ color: C.accent }}>{isOpen ? "ซ่อน ▴" : "กางดู ▾"}</p>
+                            </div>
+                          </button>
+
+                          {/* Action Bar */}
+                          <div className="px-4 py-2 flex items-center justify-end gap-2 border-t" style={{ background: C.bg, borderColor: C.border + "66" }}>
+                            <button onClick={() => { setMovePickerYear(parseInt(slip.date.split("-")[0], 10)); setMovingSlip(slip) }}
+                              className="text-xs px-3 py-1 rounded-full font-medium"
+                              style={{ background: C.accentLight, color: C.accent }}>
+                              📅 ย้ายเดือนยกชุด
+                            </button>
+                            <button onClick={() => deleteSlipGroup(slip)}
+                              className="text-xs px-3 py-1 rounded-full font-medium"
+                              style={{ background: "#FEE2E2", color: C.red }}>
+                              🗑️ ลบทั้งสลิป
+                            </button>
+                          </div>
+
+                          {isOpen && (
+                            <div className="p-3 pt-2 space-y-2 border-t" style={{ borderColor: C.border + "66" }}>
+                              <div className="flex justify-between text-xs px-2 py-1.5 rounded-xl" style={{ background: C.bg }}>
+                                <span style={{ color: C.green }}>เงินได้ +฿{fmt(slip.incomeTotal)}</span>
+                                <span style={{ color: C.red }}>หัก −฿{fmt(slip.deductionTotal)}</span>
+                              </div>
+                              {slip.items.map(tx => {
+                                const meta = getCategoryMeta(tx.category)
+                                return (
+                                  <div key={tx.id} className="flex items-center gap-3 rounded-xl px-3 py-2" style={{ background: C.bg }}>
+                                    <button onClick={() => setEditTx(tx)} className="flex items-center gap-2.5 flex-1 min-w-0 text-left">
+                                      <span className="text-base">{meta.emoji}</span>
+                                      <div className="flex-1 min-w-0">
+                                        <p className="text-sm font-medium truncate" style={{ color: C.text }}>{tx.label}</p>
+                                        <p className="text-[11px]" style={{ color: C.sub }}>{meta.label} · แตะเพื่อแก้ไข</p>
+                                      </div>
+                                      <span className="font-semibold text-sm" style={{ color: tx.type === "income" ? C.green : C.red }}>
+                                        {tx.type === "income" ? "+" : "−"}฿{fmt(tx.amount)}
+                                      </span>
+                                    </button>
+                                    <button onClick={() => deleteTx(tx)} aria-label="ลบรายการ" className="text-lg ml-1" style={{ color: C.border }}>×</button>
+                                  </div>
+                                )
+                              })}
+                            </div>
+                          )}
+                        </div>
+                      )
+                    })}
+                  </div>
+                )}
+
+                {/* Regular / Filtered Transactions */}
+                {listFilter === "all" && slipGroups.length > 0 && listTxs.length > 0 && (
+                  <p className="text-xs font-semibold mb-2 px-1" style={{ color: C.sub }}>รายการอื่นๆ</p>
+                )}
+                {Object.entries(listGrouped).map(([date, items]) => (
+                  <div key={date} className="mb-4">
+                    <p className="text-xs mb-2 font-medium px-1" style={{ color: C.sub }}>
+                      {new Date(date + "T12:00:00").toLocaleDateString("th-TH", { weekday: "short", day: "numeric", month: "short" })}
+                    </p>
+                    <div className="space-y-2">
+                      {items.map(tx => {
+                        const meta = getCategoryMeta(tx.category)
+                        return (
+                          <div key={tx.id} className="flex items-center gap-3 rounded-2xl px-4 py-3 shadow-sm" style={cardStyle}>
+                            <button onClick={() => setEditTx(tx)} className="flex items-center gap-3 flex-1 min-w-0 text-left">
+                              <span className="text-xl">{meta.emoji}</span>
+                              <div className="flex-1 min-w-0">
+                                <p className="text-sm font-medium truncate" style={{ color: C.text }}>{tx.label}</p>
+                                <p className="text-xs" style={{ color: C.sub }}>{meta.label} · แตะเพื่อแก้ไข</p>
+                              </div>
+                              <span className="font-semibold text-sm" style={{ color: tx.type === "income" ? C.green : C.red }}>
+                                {tx.type === "income" ? "+" : "−"}฿{fmt(tx.amount)}
+                              </span>
+                            </button>
+                            <button onClick={() => deleteTx(tx)}
+                              aria-label="ลบรายการ"
+                              className="text-xl ml-1" style={{ color: C.border }}>×</button>
+                          </div>
+                        )
+                      })}
+                    </div>
+                  </div>
+                ))}
+              </>
+            )}
+          </div>
+        )
+      })()}
 
       {/* ── STATS TAB ── */}
       {tab === "stats" && (
@@ -752,7 +1016,62 @@ export default function Dashboard() {
 
       {showModal && <AddTxModal onClose={() => setShowModal(false)} onSaved={loadData} />}
       {editTx && <AddTxModal key={editTx.id} tx={editTx} onClose={() => setEditTx(null)} onSaved={loadData} />}
-      {showImport && <ImportSlipModal onClose={() => setShowImport(false)} onSaved={(m) => { if (m) setMonth(m); loadData() }} />}
+      {showImport && (
+        <ImportSlipModal
+          defaultMonth={month}
+          onClose={() => setShowImport(false)}
+          onSaved={(m) => {
+            if (m && m !== month) setMonth(m)
+            else loadData()
+          }}
+        />
+      )}
+
+      {/* Move Slip Month Modal */}
+      {movingSlip && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center" style={{ background: "rgba(0,0,0,0.4)" }}
+          onClick={() => !moveBusy && setMovingSlip(null)}>
+          <div className="w-full max-w-md rounded-t-3xl p-6 pb-10 shadow-xl"
+            style={{ background: C.card }} onClick={e => e.stopPropagation()}>
+            <div className="w-10 h-1 rounded-full mx-auto mb-4" style={{ background: C.border }} />
+            <h2 className="font-semibold text-base text-center" style={{ color: C.text }}>
+              ย้ายสลิปไปเดือนอื่น ({movingSlip.items.length} รายการ)
+            </h2>
+            <p className="text-xs text-center mt-1 mb-4" style={{ color: C.sub }}>
+              วันที่เดิม: {movingSlip.date}
+            </p>
+            <div className="flex items-center justify-between mb-5 px-2">
+              <button onClick={() => setMovePickerYear(yr => yr - 1)} disabled={moveBusy}
+                className="w-9 h-9 rounded-full flex items-center justify-center text-lg font-bold disabled:opacity-30"
+                style={{ background: C.accentLight, color: C.accent }}>‹</button>
+              <span className="font-bold text-base" style={{ color: C.text }}>{movePickerYear + 543}</span>
+              <button onClick={() => setMovePickerYear(yr => yr + 1)}
+                disabled={moveBusy || movePickerYear >= new Date().getFullYear()}
+                className="w-9 h-9 rounded-full flex items-center justify-center text-lg font-bold disabled:opacity-30"
+                style={{ background: C.accentLight, color: C.accent }}>›</button>
+            </div>
+            <div className="grid grid-cols-4 gap-2">
+              {MONTHS_TH.map((m, i) => {
+                const key = `${movePickerYear}-${String(i + 1).padStart(2, "0")}`
+                const isSameMonth = key === movingSlip.date.slice(0, 7)
+                const isFuture = key > getMonthKey(new Date())
+                return (
+                  <button key={key} disabled={moveBusy || isFuture || isSameMonth}
+                    onClick={() => moveSlipToMonth(movingSlip, key)}
+                    className="py-2.5 rounded-2xl text-sm font-medium transition-all disabled:opacity-30"
+                    style={{
+                      background: isSameMonth ? C.accent : C.accentLight,
+                      color: isSameMonth ? "#fff" : C.text,
+                      fontWeight: isSameMonth ? 700 : 400,
+                    }}>
+                    {m}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Budget modal */}
       {showBudgetForm && (
