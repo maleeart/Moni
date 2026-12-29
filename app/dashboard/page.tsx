@@ -313,9 +313,10 @@ export default function Dashboard() {
     .reduce((s, t) => s + t.amount, 0)
   const savingRate = totalIncome > 0 ? Math.round((totalSavings / totalIncome) * 100) : 0
 
+  const pctBase = totalIncome > 0 ? totalIncome : totalExpense
   const topCat = catSorted[0]
   const topCatMeta = topCat ? getCategoryMeta(topCat[0]) : null
-  const topCatPct = (topCat && totalExpense > 0) ? Math.round((topCat[1] / totalExpense) * 100) : 0
+  const topCatPct = (topCat && pctBase > 0) ? Math.round((topCat[1] / pctBase) * 100) : 0
 
   const healthBadge = txs.length === 0
     ? { label: "ยังไม่มีรายการ", color: C.sub, bg: C.bg }
@@ -330,9 +331,9 @@ export default function Dashboard() {
   let smartSummaryText = "ยังไม่มีรายการบันทึกในเดือนนี้ เริ่มต้นบันทึกรายรับ-รายจ่ายหรืออัปโหลดสลิปได้เลยครับ"
   if (txs.length > 0) {
     if (balance < 0) {
-      smartSummaryText = `รอบนี้รายจ่ายเกินรายรับไป ฿${fmt(Math.abs(balance))} (${ringPct.toFixed(0)}% ของรายรับ)${topCatMeta ? ` โดยหมวดที่ใช้จ่ายมากสุดคือ ${topCatMeta.label} (${topCatPct}%)` : ""} แนะนำชะลอค่าใช้จ่ายทั่วไปชั่วคราวครับ`
+      smartSummaryText = `รอบนี้รายจ่ายเกินรายรับไป ฿${fmt(Math.abs(balance))} (${ringPct.toFixed(0)}% ของรายรับ)${topCatMeta ? ` โดยหมวดที่ใช้จ่ายมากสุดคือ ${topCatMeta.label} (${topCatPct}%${totalIncome > 0 ? " ของรายรับ" : ""})` : ""} แนะนำชะลอค่าใช้จ่ายทั่วไปชั่วคราวครับ`
     } else {
-      smartSummaryText = `ยอดคงเหลือ ฿${fmt(balance)} สำหรับใช้ในเดือน ${nextMonthShort} เฉลี่ยวันละ ฿${fmt(dailyForNextMonth)} (${nextMonthDays} วันก่อนสลิปใหม่เข้า)${savingRate >= 20 ? ` มีการออม/ลงทุนรวม ${savingRate}% ยอดเยี่ยมมากครับ! 👏` : (topCatMeta ? ` · หมวดที่จ่ายมากสุด: ${topCatMeta.label} (${topCatPct}%)` : "")}`
+      smartSummaryText = `ยอดคงเหลือ ฿${fmt(balance)} สำหรับใช้ในเดือน ${nextMonthShort} เฉลี่ยวันละ ฿${fmt(dailyForNextMonth)} (${nextMonthDays} วันก่อนสลิปใหม่เข้า)${savingRate >= 20 ? ` มีการออม/ลงทุนรวม ${savingRate}% ยอดเยี่ยมมากครับ! 👏` : (topCatMeta ? ` · หมวดที่จ่ายมากสุด: ${topCatMeta.label} (${topCatPct}%${totalIncome > 0 ? " ของรายรับ" : ""})` : "")}`
     }
   }
 
@@ -565,7 +566,7 @@ export default function Dashboard() {
                     <div key={cat}>
                       <div className="flex justify-between text-xs mb-1">
                         <span style={{ color: C.sub }}>{meta.emoji} {meta.label}</span>
-                        <span className="font-medium" style={{ color: C.text }}>฿{fmt(amt)}</span>
+                        <span className="font-medium" style={{ color: C.text }}>฿{fmt(amt)} <span className="text-[11px]" style={{ color: C.sub }}>({pctBase > 0 ? Math.round((amt / pctBase) * 100) : 0}%)</span></span>
                       </div>
                       <div className="h-1.5 rounded-full" style={{ background: C.accentLight }}>
                         <div className="h-1.5 rounded-full" style={{ width: `${(amt / maxCat) * 100}%`, background: meta.color }} />
@@ -859,12 +860,14 @@ export default function Dashboard() {
           })()}
           {/* Expense breakdown */}
           <div className="rounded-2xl p-5 shadow-sm" style={cardStyle}>
-            <p className="text-sm font-semibold mb-4" style={{ color: C.text }}>รายจ่ายแยกหมวด {monthLabel}</p>
+            <p className="text-sm font-semibold mb-4" style={{ color: C.text }}>
+              รายจ่ายแยกหมวด {monthLabel} {totalIncome > 0 && <span className="text-xs font-normal" style={{ color: C.sub }}>(% ของรายรับ)</span>}
+            </p>
             {catSorted.length === 0
               ? <p className="text-sm text-center py-4" style={{ color: C.sub }}>ยังไม่มีข้อมูล</p>
               : catSorted.map(([cat, amt]) => {
                 const meta = getCategoryMeta(cat)
-                const pct = totalExpense ? ((amt / totalExpense) * 100).toFixed(1) : "0"
+                const pct = pctBase > 0 ? ((amt / pctBase) * 100).toFixed(1) : "0"
                 return (
                   <div key={cat} className="mb-3">
                     <div className="flex justify-between text-sm mb-1">
