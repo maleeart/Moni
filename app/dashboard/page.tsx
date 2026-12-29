@@ -298,20 +298,15 @@ export default function Dashboard() {
   const monthLabel = `${MONTHS_TH[parseInt(m2) - 1]} ${parseInt(y) + 543}`
 
   // Instant smart financial metrics (zero AI tokens, 100% deterministic & local)
-  const now = new Date()
-  const currentMonthKey = getMonthKey(now)
-  const isCurrentMonth = month === currentMonthKey
-  const daysInMonth = new Date(parseInt(y), parseInt(m2), 0).getDate()
-  const currentDay = now.getDate()
-  const remainingDays = isCurrentMonth ? Math.max(1, daysInMonth - currentDay + 1) : daysInMonth
-  const dailyRemaining = balance > 0 ? Math.floor(balance / remainingDays) : 0
-  const dailyAvg = daysInMonth > 0 ? Math.round(totalExpense / daysInMonth) : 0
+  // Remaining balance after a month's payslip & bills is budgeted for the next month before the next slip arrives
+  const nextMonthDate = new Date(parseInt(y), parseInt(m2), 1)
+  const nextMonthDays = new Date(parseInt(y), parseInt(m2) + 1, 0).getDate()
+  const nextMonthShort = MONTHS_TH[nextMonthDate.getMonth()]
+  const dailyForNextMonth = balance > 0 ? Math.floor(balance / nextMonthDays) : 0
 
-  const dailyMetric = isCurrentMonth
-    ? (balance >= 0
-      ? { label: "เหลือใช้วันละ", value: `฿${fmt(dailyRemaining)}`, sub: `อีก ${remainingDays} วันสิ้นเดือน` }
-      : { label: "ใช้เกินงบ", value: `-฿${fmt(Math.abs(balance))}`, sub: "ควรลดรายจ่าย" })
-    : { label: "ใช้เฉลี่ยวันละ", value: `฿${fmt(dailyAvg)}`, sub: `ทั้งเดือน (${daysInMonth} วัน)` }
+  const dailyMetric = balance >= 0
+    ? { label: "แบ่งใช้วันละ", value: `฿${fmt(dailyForNextMonth)}`, sub: `เดือน ${nextMonthShort} (${nextMonthDays} วัน)` }
+    : { label: "ใช้เกินงบ", value: `-฿${fmt(Math.abs(balance))}`, sub: "เกินรายรับรอบนี้" }
 
   const totalSavings = txs
     .filter(t => t.category === "saving" || t.category === "invest")
@@ -335,11 +330,9 @@ export default function Dashboard() {
   let smartSummaryText = "ยังไม่มีรายการบันทึกในเดือนนี้ เริ่มต้นบันทึกรายรับ-รายจ่ายหรืออัปโหลดสลิปได้เลยครับ"
   if (txs.length > 0) {
     if (balance < 0) {
-      smartSummaryText = `เดือนนี้รายจ่ายเกินรายรับไป ฿${fmt(Math.abs(balance))} (${ringPct.toFixed(0)}% ของรายรับ)${topCatMeta ? ` โดยหมวดที่ใช้จ่ายมากสุดคือ ${topCatMeta.label} (${topCatPct}%)` : ""} แนะนำชะลอค่าใช้จ่ายทั่วไปชั่วคราวครับ`
-    } else if (isCurrentMonth) {
-      smartSummaryText = `ยอดคงเหลือ ฿${fmt(balance)} เฉลี่ยใช้วันละ ฿${fmt(dailyRemaining)} จะพอดีจนถึงสิ้นเดือน${savingRate >= 20 ? ` มีการออม/ลงทุนรวม ${savingRate}% ยอดเยี่ยมมากครับ! 👏` : (topCatMeta ? ` (หมวดที่จ่ายมากสุด: ${topCatMeta.label} ${topCatPct}%)` : "")}`
+      smartSummaryText = `รอบนี้รายจ่ายเกินรายรับไป ฿${fmt(Math.abs(balance))} (${ringPct.toFixed(0)}% ของรายรับ)${topCatMeta ? ` โดยหมวดที่ใช้จ่ายมากสุดคือ ${topCatMeta.label} (${topCatPct}%)` : ""} แนะนำชะลอค่าใช้จ่ายทั่วไปชั่วคราวครับ`
     } else {
-      smartSummaryText = `เดือนนี้ปิดยอดคงเหลือสุทธิ ฿${fmt(balance)} (${(100 - ringPct).toFixed(0)}% ของรายรับ)${totalSavings > 0 ? ` มีการเก็บออมและลงทุนรวม ฿${fmt(totalSavings)} (${savingRate}%)` : ""} ควบคุมรายจ่ายได้ดีครับ`
+      smartSummaryText = `ยอดคงเหลือ ฿${fmt(balance)} สำหรับใช้ในเดือน ${nextMonthShort} เฉลี่ยวันละ ฿${fmt(dailyForNextMonth)} (${nextMonthDays} วันก่อนสลิปใหม่เข้า)${savingRate >= 20 ? ` มีการออม/ลงทุนรวม ${savingRate}% ยอดเยี่ยมมากครับ! 👏` : (topCatMeta ? ` · หมวดที่จ่ายมากสุด: ${topCatMeta.label} (${topCatPct}%)` : "")}`
     }
   }
 
@@ -504,7 +497,7 @@ export default function Dashboard() {
             <div className="grid grid-cols-3 gap-2 mb-3">
               <div className="rounded-xl p-2.5 flex flex-col items-center text-center" style={{ background: C.bg, border: `1px solid ${C.border}55` }}>
                 <span className="text-[11px]" style={{ color: C.sub }}>{dailyMetric.label}</span>
-                <span className="text-sm font-bold mt-0.5" style={{ color: balance < 0 && isCurrentMonth ? C.red : C.text }}>
+                <span className="text-sm font-bold mt-0.5" style={{ color: balance < 0 ? C.red : C.text }}>
                   {dailyMetric.value}
                 </span>
                 <span className="text-[10px] mt-0.5" style={{ color: C.sub }}>{dailyMetric.sub}</span>
