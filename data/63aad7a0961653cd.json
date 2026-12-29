@@ -4499,6 +4499,15 @@
       "label": "ktc",
       "amount": 5714.24,
       "note": ""
+    },
+    {
+      "id": "22a292f4-6598-4164-90ba-683fc2ee86a9",
+      "date": "2026-12-29",
+      "type": "expense",
+      "category": "credit_card",
+      "label": "blue card",
+      "amount": 1950,
+      "note": ""
     }
   ],
   "budgets": {
