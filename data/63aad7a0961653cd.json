@@ -4517,6 +4517,15 @@
       "label": "ais",
       "amount": 1068.93,
       "note": ""
+    },
+    {
+      "id": "3a9515d2-7a8b-4436-92ef-e1aaabb7e16b",
+      "date": "2026-12-29",
+      "type": "expense",
+      "category": "invest",
+      "label": "Dime",
+      "amount": 2000,
+      "note": ""
     }
   ],
   "budgets": {
