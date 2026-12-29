@@ -4508,6 +4508,15 @@
       "label": "blue card",
       "amount": 1950,
       "note": ""
+    },
+    {
+      "id": "acb44c0a-e24a-41ff-acb5-127544d89c78",
+      "date": "2026-12-29",
+      "type": "expense",
+      "category": "fixed",
+      "label": "ais",
+      "amount": 1068.93,
+      "note": ""
     }
   ],
   "budgets": {
