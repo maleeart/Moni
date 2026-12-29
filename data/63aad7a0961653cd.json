@@ -4409,6 +4409,87 @@
       "label": "DIME",
       "amount": 3000,
       "note": ""
+    },
+    {
+      "id": "89f915d4-3b4e-4333-850d-018c13318c65",
+      "date": "2026-12-29",
+      "type": "income",
+      "category": "salary",
+      "label": "เงินเดือน/ค่าจ้าง",
+      "amount": 31150,
+      "note": ""
+    },
+    {
+      "id": "c1b759fb-0609-47bc-9b99-6382f1880fb2",
+      "date": "2026-12-29",
+      "type": "income",
+      "category": "ot",
+      "label": "เงินค่าลวงเวลา",
+      "amount": 3782.5,
+      "note": ""
+    },
+    {
+      "id": "64ff022b-2a29-4cd1-9d73-c9105a3d2e6d",
+      "date": "2026-12-29",
+      "type": "expense",
+      "category": "slip_deduction",
+      "label": "ภาษีหัก ณ ที่จ่าย",
+      "amount": 418.45,
+      "note": ""
+    },
+    {
+      "id": "85ae6e16-3131-4581-a92f-9b9b5fa9fbe9",
+      "date": "2026-12-29",
+      "type": "expense",
+      "category": "slip_deduction",
+      "label": "เงินกองทุนสำรองเลี้ยงชีพ",
+      "amount": 4672.5,
+      "note": ""
+    },
+    {
+      "id": "ac518050-3095-4777-ab4b-1fa671d00b94",
+      "date": "2026-12-29",
+      "type": "expense",
+      "category": "slip_deduction",
+      "label": "เงินฌาปนกิจ กฟผ.",
+      "amount": 210,
+      "note": ""
+    },
+    {
+      "id": "ddbb10c6-aa25-45f9-bff5-26806b90823f",
+      "date": "2026-12-29",
+      "type": "expense",
+      "category": "slip_deduction",
+      "label": "สร. กฟผ.",
+      "amount": 609.15,
+      "note": ""
+    },
+    {
+      "id": "b3bf8ec3-92da-48ff-b1f8-e5e1e9bd38ea",
+      "date": "2026-12-29",
+      "type": "expense",
+      "category": "slip_deduction",
+      "label": "สอ. กฟผ.1",
+      "amount": 1905,
+      "note": ""
+    },
+    {
+      "id": "3aa72c90-31d7-489b-8ebf-79ea4ea81334",
+      "date": "2026-12-29",
+      "type": "expense",
+      "category": "slip_deduction",
+      "label": "เงินกู้ธนาคาร ธ.อ.ส.",
+      "amount": 3500,
+      "note": ""
+    },
+    {
+      "id": "cc24d988-42d5-425d-9797-09e2d28bf037",
+      "date": "2026-12-29",
+      "type": "expense",
+      "category": "slip_deduction",
+      "label": "สอ. กฟผ.2",
+      "amount": 2800,
+      "note": ""
     }
   ],
   "budgets": {
