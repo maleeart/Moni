@@ -46,12 +46,18 @@ export interface RecurringBill {
   active: boolean
 }
 
+export interface DailyLog {
+  amount: number
+  note?: string
+}
+
 export interface UserData {
   transactions: Transaction[]
   budgets: Record<string, MonthBudget>
   goals?: Goal[]
   recurring?: RecurringBill[]
   recurringApplied?: string[] // "YYYY-MM" months already auto-applied
+  dailyLogs?: Record<string, DailyLog> // keyed by "YYYY-MM-DD"
 }
 
 const FALLBACK_META = { label: "อื่นๆ", emoji: "•", type: "expense" as TxType, color: "#94A3B8" }

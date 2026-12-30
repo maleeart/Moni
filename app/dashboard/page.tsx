@@ -5,6 +5,7 @@ import { Transaction, CATEGORY_META, getCategoryMeta, MonthBudget, Category, Goa
 import { groupTransactionsWithSlips, SlipGroup, clampDateToMonth } from "@/lib/slip-group"
 import AddTxModal from "@/components/AddTxModal"
 import ImportSlipModal from "@/components/ImportSlipModal"
+import DailyCalendarView from "@/components/DailyCalendarView"
 
 interface UserInfo { name: string; picture: string; email: string }
 
@@ -65,7 +66,7 @@ export default function Dashboard() {
   const [goals, setGoals] = useState<Goal[]>([])
   const [recurring, setRecurring] = useState<RecurringBill[]>([])
   const [month, setMonth] = useState(getMonthKey(new Date()))
-  const [tab, setTab] = useState<"home" | "list" | "stats">("home")
+  const [tab, setTab] = useState<"home" | "list" | "calendar" | "stats">("home")
   const [showModal, setShowModal] = useState(false)
   const [editTx, setEditTx] = useState<Transaction | null>(null)
   const [showImport, setShowImport] = useState(false)
@@ -300,6 +301,7 @@ export default function Dashboard() {
   // Instant smart financial metrics (zero AI tokens, 100% deterministic & local)
   // Remaining balance after a month's payslip & bills is budgeted for the next month before the next slip arrives
   const nextMonthDate = new Date(parseInt(y), parseInt(m2), 1)
+  const nextMonthKey = getMonthKey(nextMonthDate)
   const nextMonthDays = new Date(parseInt(y), parseInt(m2) + 1, 0).getDate()
   const nextMonthShort = MONTHS_TH[nextMonthDate.getMonth()]
   const dailyForNextMonth = balance > 0 ? Math.floor(balance / nextMonthDays) : 0
@@ -352,7 +354,7 @@ export default function Dashboard() {
   return (
     <div className="min-h-screen pb-24" style={{ background: C.bg, fontFamily: "'Helvetica Neue',Arial,sans-serif" }}>
       {/* ponytail: phone-width column on desktop instead of drawer shell — 3 tabs don't need a sidebar */}
-      <div className="max-w-md mx-auto">
+      <div className={tab === "calendar" ? "max-w-md md:max-w-5xl mx-auto transition-all" : "max-w-md mx-auto"}>
 
       {/* Header — logo + profile only */}
       <div className="flex items-center justify-between px-5 pt-10 pb-2">
@@ -388,37 +390,47 @@ export default function Dashboard() {
             style={{ background: C.card }} onClick={e => e.stopPropagation()}>
             <div className="w-10 h-1 rounded-full mx-auto mb-4" style={{ background: C.border }} />
             {/* Year nav */}
-            <div className="flex items-center justify-between mb-5 px-2">
-              <button onClick={() => setPickerYear(y => y - 1)}
-                className="w-9 h-9 rounded-full flex items-center justify-center text-lg font-bold"
-                style={{ background: C.accentLight, color: C.accent }}>‹</button>
-              <span className="font-bold text-base" style={{ color: C.text }}>{pickerYear + 543}</span>
-              <button onClick={() => setPickerYear(y => y + 1)}
-                disabled={pickerYear >= new Date().getFullYear()}
-                className="w-9 h-9 rounded-full flex items-center justify-center text-lg font-bold disabled:opacity-30"
-                style={{ background: C.accentLight, color: C.accent }}>›</button>
-            </div>
-            {/* Month grid */}
-            <div className="grid grid-cols-4 gap-2">
-              {MONTHS_TH.map((m, i) => {
-                const key = `${pickerYear}-${String(i + 1).padStart(2, "0")}`
-                const isCurrent = key === month
-                const isFuture = key > getMonthKey(new Date())
-                return (
-                  <button key={key} disabled={isFuture}
-                    onClick={() => { setMonth(key); setShowMonthPicker(false) }}
-                    className="py-2.5 rounded-2xl text-sm font-medium transition-all disabled:opacity-30"
-                    style={{
-                      background: isCurrent ? C.accent : C.accentLight,
-                      color: isCurrent ? "#fff" : C.text,
-                      fontWeight: isCurrent ? 700 : 400,
-                      boxShadow: isCurrent ? `0 2px 8px ${C.accent}55` : "none",
-                    }}>
-                    {m}
-                  </button>
-                )
-              })}
-            </div>
+            {(() => {
+              const nowDate = new Date()
+              const maxNavDate = new Date(nowDate.getFullYear(), nowDate.getMonth() + 1, 1)
+              const maxNavKey = getMonthKey(maxNavDate)
+              const maxNavYear = maxNavDate.getFullYear()
+              return (
+                <>
+                  <div className="flex items-center justify-between mb-5 px-2">
+                    <button onClick={() => setPickerYear(y => y - 1)}
+                      className="w-9 h-9 rounded-full flex items-center justify-center text-lg font-bold"
+                      style={{ background: C.accentLight, color: C.accent }}>‹</button>
+                    <span className="font-bold text-base" style={{ color: C.text }}>{pickerYear + 543}</span>
+                    <button onClick={() => setPickerYear(y => y + 1)}
+                      disabled={pickerYear >= maxNavYear}
+                      className="w-9 h-9 rounded-full flex items-center justify-center text-lg font-bold disabled:opacity-30"
+                      style={{ background: C.accentLight, color: C.accent }}>›</button>
+                  </div>
+                  {/* Month grid */}
+                  <div className="grid grid-cols-4 gap-2">
+                    {MONTHS_TH.map((m, i) => {
+                      const key = `${pickerYear}-${String(i + 1).padStart(2, "0")}`
+                      const isCurrent = key === month
+                      const isFuture = key > maxNavKey
+                      return (
+                        <button key={key} disabled={isFuture}
+                          onClick={() => { setMonth(key); setShowMonthPicker(false) }}
+                          className="py-2.5 rounded-2xl text-sm font-medium transition-all disabled:opacity-30"
+                          style={{
+                            background: isCurrent ? C.accent : C.accentLight,
+                            color: isCurrent ? "#fff" : C.text,
+                            fontWeight: isCurrent ? 700 : 400,
+                            boxShadow: isCurrent ? `0 2px 8px ${C.accent}55` : "none",
+                          }}>
+                          {m}
+                        </button>
+                      )
+                    })}
+                  </div>
+                </>
+              )
+            })()}
           </div>
         </div>
       )}
@@ -529,6 +541,17 @@ export default function Dashboard() {
                 {smartSummaryText}
               </p>
             </div>
+
+            {txs.length > 0 && balance > 0 && (
+              <button
+                onClick={() => { setMonth(nextMonthKey); setTab("calendar") }}
+                className="w-full mt-2.5 rounded-xl px-3 py-2 text-xs font-semibold flex items-center justify-between transition-colors"
+                style={{ background: C.accentLight, color: C.accent }}
+              >
+                <span>📅 บันทึกรายจ่ายรายวันเดือน {nextMonthShort} (งบ ฿{fmt(dailyForNextMonth)}/วัน)</span>
+                <span>→</span>
+              </button>
+            )}
           </div>
 
           {/* Budget */}
@@ -829,6 +852,9 @@ export default function Dashboard() {
         )
       })()}
 
+      {/* ── CALENDAR TAB ── */}
+      {tab === "calendar" && <DailyCalendarView month={month} onJumpMonth={(ym) => setMonth(ym)} />}
+
       {/* ── STATS TAB ── */}
       {tab === "stats" && (
         <div className="px-4 space-y-4 mt-2">
@@ -986,27 +1012,37 @@ export default function Dashboard() {
       )}
 
       {/* Bottom Nav */}
-      <div className="fixed bottom-0 left-0 right-0 max-w-md mx-auto flex items-center justify-around px-2 shadow-lg"
+      <div className="fixed bottom-0 left-0 right-0 max-w-md md:max-w-xl mx-auto md:rounded-t-2xl flex items-center justify-around px-2 shadow-lg"
         style={{ background: C.card, borderTop: `1px solid ${C.border}`, paddingBottom: "max(0.5rem, env(safe-area-inset-bottom))", paddingTop: "0.5rem" }}>
         {([
           { id: "home", icon: "⊞", label: "หน้าแรก" },
           { id: "list", icon: "☰", label: "รายการ" },
-          { id: "stats", icon: "◎", label: "วิเคราะห์" },
         ] as const).map(t => (
           <button key={t.id} onClick={() => setTab(t.id)}
-            className="flex flex-col items-center gap-0.5 py-1 px-3 rounded-xl"
+            className="flex flex-col items-center gap-0.5 py-1 px-2 rounded-xl"
             style={{ color: tab === t.id ? C.accent : C.sub }}>
             <span className="text-xl">{t.icon}</span>
-            <span className="text-xs font-medium">{t.label}</span>
+            <span className="text-[11px] font-medium">{t.label}</span>
           </button>
         ))}
         <button onClick={() => setShowModal(true)}
-          className="w-12 h-12 rounded-full flex items-center justify-center text-2xl text-white shadow-md"
+          className="w-11 h-11 rounded-full flex items-center justify-center text-2xl text-white shadow-md shrink-0"
           style={{ background: C.accent }}>+</button>
+        {([
+          { id: "calendar", icon: "📅", label: "ปฏิทิน" },
+          { id: "stats", icon: "◎", label: "วิเคราะห์" },
+        ] as const).map(t => (
+          <button key={t.id} onClick={() => setTab(t.id)}
+            className="flex flex-col items-center gap-0.5 py-1 px-2 rounded-xl"
+            style={{ color: tab === t.id ? C.accent : C.sub }}>
+            <span className="text-xl">{t.icon}</span>
+            <span className="text-[11px] font-medium">{t.label}</span>
+          </button>
+        ))}
         <button onClick={() => setShowImport(true)}
-          className="flex flex-col items-center gap-0.5 py-1 px-3 rounded-xl" style={{ color: C.sub }}>
+          className="flex flex-col items-center gap-0.5 py-1 px-2 rounded-xl" style={{ color: C.sub }}>
           <span className="text-xl">📄</span>
-          <span className="text-xs font-medium">สลิป</span>
+          <span className="text-[11px] font-medium">สลิป</span>
         </button>
       </div>
 

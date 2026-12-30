@@ -54,6 +54,7 @@ export async function updateUserData(email: string, modifier: (data: UserData) =
     if (!data.goals) data.goals = []
     if (!data.recurring) data.recurring = []
     if (!data.recurringApplied) data.recurringApplied = []
+    if (!data.dailyLogs) data.dailyLogs = {}
     
     const sha = file?.sha
 
