@@ -4636,5 +4636,9 @@
   },
   "goals": [],
   "recurring": [],
-  "dailyLogs": {}
+  "dailyLogs": {
+    "2026-12-29": {
+      "amount": 1200
+    }
+  }
 }
